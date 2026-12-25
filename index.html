@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Prison: Break v3</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #0d1117; color: #f0f6fc; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overflow: hidden; }
+  #gameWrap { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #090c10; }
+  canvas { display: block; width: 100%; height: 100%; background: #141b24; }
+  #rotateNotice { display: none; position: fixed; inset: 0; z-index: 50; background: #0d1117; color: #f0f6fc; align-items: center; justify-content: center; text-align: center; padding: 24px; flex-direction: column; gap: 12px; }
+  @media (orientation: portrait) and (max-width: 900px) { #rotateNotice { display: flex; } }
+  #hudTop { position: fixed; top: 8px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; pointer-events: none; z-index: 10; font-size: 12px; }
+  .hudPanel { background: rgba(13, 17, 23, 0.82); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px; padding: 7px 10px; backdrop-filter: blur(4px); }
+  .barRow { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+  .barTrack { width: 110px; height: 8px; background: rgba(255, 255, 255, 0.14); border-radius: 999px; overflow: hidden; }
+  .barFillHp { height: 100%; background: #2ea043; width: 100%; transition: width 0.12s linear; }
+  .barFillXp { height: 100%; background: #58a6ff; width: 0%; transition: width 0.12s linear; }
+  #controls { position: fixed; inset: 0; pointer-events: none; z-index: 12; }
+  #stickZone { position: fixed; left: 18px; bottom: 18px; width: 126px; height: 126px; border-radius: 50%; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.22); pointer-events: auto; touch-action: none; }
+  #stickKnob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin-left: -24px; margin-top: -24px; border-radius: 50%; background: rgba(88, 166, 255, 0.65); border: 2px solid #ffffff; pointer-events: none; }
+  #actionButtons { position: fixed; right: 16px; bottom: 18px; display: grid; grid-template-columns: repeat(2, 66px); gap: 8px; pointer-events: auto; touch-action: none; }
+  .actBtn { height: 46px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.24); background: rgba(22, 27, 34, 0.88); color: #f0f6fc; font-weight: 700; font-size: 12px; cursor: pointer; }
+  .actBtn:active { transform: scale(0.96); background: rgba(88, 166, 255, 0.35); }
+  #modalOverlay { position: fixed; inset: 0; z-index: 30; background: rgba(6, 9, 13, 0.88); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .modalCard { width: min(460px, 100%); max-height: 92vh; overflow-y: auto; background: #161b22; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 14px; padding: 18px; }
+  .modalCard h2 { margin: 0 0 8px; font-size: 20px; }
+  .modalCard p { margin: 0 0 12px; color: #8b949e; font-size: 13px; }
+  .fieldRow { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  input[type="text"] { padding: 10px 12px; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #f0f6fc; font-size: 14px; }
+  .btnPrimary { width: 100%; padding: 11px 14px; border-radius: 10px; border: none; background: #238636; color: #ffffff; font-weight: 700; font-size: 14px; cursor: pointer; margin-top: 6px; }
+  .btnSecondary { padding: 8px 10px; border-radius: 8px; border: 1px solid #30363d; background: #21262d; color: #f0f6fc; font-size: 12px; cursor: pointer; }
+  .craftGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .craftItem { border: 1px solid #30363d; border-radius: 10px; padding: 9px; background: #0d1117; font-size: 12px; }
+  #toast { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); background: rgba(31, 111, 235, 0.92); color: #fff; padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; z-index: 25; opacity: 0; transition: opacity 0.2s ease; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="rotateNotice"><h2>Ekranı Yatay Çevir</h2><p>Prison: Break v3 yatay ekranda daha geniş görüş ve rahat kontrol için tasarlandı.</p></div>
+<div id="gameWrap"><canvas id="gameCanvas"></canvas></div>
+<div id="hudTop">
+  <div class="hudPanel">
+    <div><strong id="hudName">Kaçak</strong> · <span id="hudId">PRSN-0000</span> · <span id="hudWorld">1. Dünya (1-8 Lv)</span></div>
+    <div class="barRow"><span>CAN</span><div class="barTrack"><div class="barFillHp" id="hpBar"></div></div><span id="hpText">100/100</span></div>
+    <div class="barRow"><span>XP</span><div class="barTrack"><div class="barFillXp" id="xpBar"></div></div><span id="lvText">Lv.1 · Kombo x1</span></div>
+  </div>
+  <div class="hudPanel" style="text-align:right;">
+    <div>Zırh: <strong id="armorName">Yok</strong> (<span id="armorDur">0</span>)</div>
+    <div>Maden: Demir <strong id="oreIron">0</strong> · Kömür <strong id="oreCoal">0</strong> · Cevher <strong id="oreGem">0</strong></div>
+    <div>Kamera: <strong id="camModeLabel">Kuş Bakışı</strong> · Kaçış: <strong id="exitProgress">0/3</strong></div>
+  </div>
+</div>
+<div id="toast"></div>
+<div id="controls">
+  <div id="stickZone"><div id="stickKnob"></div></div>
+  <div id="actionButtons">
+    <button class="actBtn" id="btnAttack">SALDIR (J)</button>
+    <button class="actBtn" id="btnMine">KAZ (E)</button>
+    <button class="actBtn" id="btnCamera">KAMERA (C)</button>
+    <button class="actBtn" id="btnArmor">ZIRH / TAMİR</button>
+  </div>
+</div>
+<div id="modalOverlay"><div class="modalCard" id="modalContent"></div></div>
+<script>
+const STORAGE_KEY = "prison_break_v3_profile";
+function getOrCreateProfile() {
+  try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) return JSON.parse(raw); } catch (e) {}
+  return { name: "Kaçak", id: "PRSN-" + Math.floor(1000 + Math.random() * 9000) };
+}
+function saveProfile(p) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch (e) {} }
+let profile = getOrCreateProfile();
+const WORLDS = [
+  { name: "1. Dünya: Hücre Bloğu", range: "1-8 Lv", minLv: 1, maxLv: 8, guardCount: 4, floor: "#1c232d", wall: "#3b4656" },
+  { name: "2. Dünya: Yüksek Güvenlik", range: "8-13 Lv", minLv: 8, maxLv: 13, guardCount: 5, floor: "#1b2432", wall: "#48566b" },
+  { name: "3. Dünya: Maden Katı", range: "13-20 Lv", minLv: 13, maxLv: 20, guardCount: 6, floor: "#231d19", wall: "#5c4938" }
+];
+const ARMOR_SETS = {
+  none: { key: "none", name: "Yok", def: 0, maxDur: 0, cost: null },
+  bone: { key: "bone", name: "Kemik Set", def: 0.22, maxDur: 60, cost: { iron: 1, coal: 1, gem: 0 } },
+  guard: { key: "guard", name: "Gardiyan Seti", def: 0.38, maxDur: 100, cost: { iron: 3, coal: 2, gem: 0 } },
+  mine: { key: "mine", name: "Maden Seti", def: 0.52, maxDur: 140, cost: { iron: 5, coal: 4, gem: 1 } },
+  shadow: { key: "shadow", name: "Elmas/Gölge Seti", def: 0.68, maxDur: 200, cost: { iron: 7, coal: 5, gem: 3 } }
+};
+const CAM_MODES = ["Kuş Bakışı", "3. Şahıs", "1. Şahıs"];
+const MAP_ROWS = [
+  "########################",
+  "#P.....#.......#...E...#",
+  "#.###..#..###..#..###..#",
+  "#.#.M..#..#....#....M..#",
+  "#.#....#..###..###.....#",
+  "#...##......G......##..#",
+  "####..####.....####..###",
+  "#...M....#.....#...M...#",
+  "#.####...#..G..#..####.#",
+  "#........#.....#.......#",
+  "#.###..#####.#####.###.#",
+  "#...E......#......E....#",
+  "########################"
+];
+const TILE = 48;
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+let state = {
+  running: false, worldIdx: 0, camIdx: 0, level: 1, xp: 0, xpToNext: 100, combo: 1, comboTimer: 0,
+  hp: 100, maxHp: 100, atkCooldown: 0, mineCooldown: 0, hitFlash: 0, attackSwing: 0,
+  armorKey: "none", armorDur: 0, ores: { iron: 0, coal: 0, gem: 0 },
+  player: { x: 84, y: 84, r: 13, angle: 0, speed: 155 },
+  guards: [], nodes: [], exits: [], activatedExits: new Set(), drops: []
+};
+// === PARCA 1 SONU ===
+
+function resizeCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.floor(window.innerWidth * dpr);
+  canvas.height = Math.floor(window.innerHeight * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.style.opacity = "1";
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => { el.style.opacity = "0"; }, 1800);
+}
+function isWallTile(tx, ty) {
+  if (ty < 0 || ty >= MAP_ROWS.length || tx < 0 || tx >= MAP_ROWS[0].length) return true;
+  return MAP_ROWS[ty][tx] === "#";
+}
+function collidesCircleWall(x, y, r) {
+  const minTx = Math.floor((x - r) / TILE), maxTx = Math.floor((x + r) / TILE);
+  const minTy = Math.floor((y - r) / TILE), maxTy = Math.floor((y + r) / TILE);
+  for (let ty = minTy; ty <= maxTy; ty++) for (let tx = minTx; tx <= maxTx; tx++) {
+    if (isWallTile(tx, ty)) {
+      const rx = tx * TILE, ry = ty * TILE;
+      const dx = x - Math.max(rx, Math.min(x, rx + TILE));
+      const dy = y - Math.max(ry, Math.min(y, ry + TILE));
+      if (dx * dx + dy * dy < r * r) return true;
+    }
+  }
+  return false;
+}
+function hasLineOfSight(x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1, steps = Math.ceil(Math.hypot(dx, dy) / 8);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    if (isWallTile(Math.floor((x1 + dx * t) / TILE), Math.floor((y1 + dy * t) / TILE))) return false;
+  }
+  return true;
+}
+function raycastEnd(x, y, angle, maxDist) {
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  for (let d = 6; d <= maxDist; d += 6) {
+    const px = x + cos * d, py = y + sin * d;
+    if (isWallTile(Math.floor(px / TILE), Math.floor(py / TILE))) return { x: px, y: py, hit: true };
+  }
+  return { x: x + cos * maxDist, y: y + sin * maxDist, hit: false };
+}
+function loadWorld(idx, resetPlayerPos = true) {
+  state.worldIdx = Math.max(0, Math.min(WORLDS.length - 1, idx));
+  const w = WORLDS[state.worldIdx];
+  state.level = Math.min(w.maxLv, Math.max(w.minLv, state.level));
+  state.guards = []; state.nodes = []; state.exits = []; state.activatedExits.clear(); state.drops = [];
+  const spawns = [];
+  for (let r = 0; r < MAP_ROWS.length; r++) for (let c = 0; c < MAP_ROWS[r].length; c++) {
+    const ch = MAP_ROWS[r][c], cx = c * TILE + TILE / 2, cy = r * TILE + TILE / 2;
+    if (ch === "P" && resetPlayerPos) { state.player.x = cx; state.player.y = cy; }
+    else if (ch === "E") state.exits.push({ x: cx, y: cy, r: 18 });
+    else if (ch === "M" || ch === ".") spawns.push({ x: cx, y: cy, isMineHint: ch === "M" });
+  }
+  const oreTypes = state.worldIdx === 2 ? ["iron", "coal", "gem", "gem", "iron", "coal"] : ["iron", "coal", "iron", "coal", "gem", "iron"];
+  const mineSpots = spawns.filter(s => s.isMineHint);
+  for (let i = 0; i < mineSpots.length; i++) state.nodes.push({ x: mineSpots[i].x, y: mineSpots[i].y, r: 14, type: oreTypes[i % oreTypes.length], hp: 3, respawnTimer: 0 });
+  const freeSpots = spawns.filter(s => !s.isMineHint);
+  for (let g = 0; g < w.guardCount; g++) {
+    const spot = freeSpots[(g * 19 + state.worldIdx * 7) % freeSpots.length] || { x: 260, y: 260 };
+    const glv = Math.min(w.maxLv, Math.max(w.minLv, w.minLv + Math.floor((g / Math.max(1, w.guardCount - 1)) * (w.maxLv - w.minLv))));
+    state.guards.push({ x: spot.x, y: spot.y, r: 13, lv: glv, hp: 35 + glv * 7, maxHp: 35 + glv * 7, angle: g * 1.1, patrolDir: g % 2 === 0 ? 1 : -1, alertTimer: 0, atkCd: 0 });
+  }
+  showToast(w.name + " (" + w.range + ")");
+}
+function gainXp(amount) {
+  state.xp += Math.round(amount * (1 + (state.combo - 1) * 0.15));
+  state.combo = Math.min(8, state.combo + 1); state.comboTimer = 4.5;
+  while (state.xp >= state.xpToNext) {
+    state.xp -= state.xpToNext; state.level = Math.min(20, state.level + 1);
+    state.xpToNext = Math.round(state.xpToNext * 1.25); state.maxHp += 10; state.hp = state.maxHp;
+    showToast("Seviye Atladın! Lv." + state.level);
+  }
+}
+function performAttack() {
+  if (state.atkCooldown > 0 || !state.running) return;
+  state.atkCooldown = 0.35; state.attackSwing = 0.18;
+  const dmg = 16 + state.level * 3 + (state.combo - 1) * 3;
+  for (let i = state.guards.length - 1; i >= 0; i--) {
+    const g = state.guards[i], dx = g.x - state.player.x, dy = g.y - state.player.y;
+    if (Math.hypot(dx, dy) <= 52 + g.r) {
+      let diff = Math.abs(Math.atan2(dy, dx) - state.player.angle);
+      if (diff > Math.PI) diff = Math.PI * 2 - diff;
+      if (diff < 1.25 && hasLineOfSight(state.player.x, state.player.y, g.x, g.y)) {
+        g.hp -= dmg; g.alertTimer = 4;
+        if (g.hp <= 0) {
+          gainXp(35 + g.lv * 5);
+          state.drops.push({ x: g.x, y: g.y, r: 9, type: ["iron", "coal", "gem"][(i + state.level) % 3], count: 1 });
+          state.guards.splice(i, 1); showToast("Gardiyan etkisiz! Ganimet düştü.");
+        }
+      }
+    }
+  }
+}
+function performMine() {
+  if (state.mineCooldown > 0 || !state.running) return;
+  state.mineCooldown = 0.32; state.attackSwing = 0.16;
+  for (const node of state.nodes) {
+    if (node.respawnTimer > 0) continue;
+    if (Math.hypot(node.x - state.player.x, node.y - state.player.y) <= 48) {
+      node.hp -= 1; gainXp(10);
+      if (node.hp <= 0) {
+        state.ores[node.type] += state.worldIdx === 2 ? 2 : 1; node.respawnTimer = 8;
+        showToast((node.type === "iron" ? "Demir" : node.type === "coal" ? "Kömür" : "Cevher") + " kazıldı!");
+      } else showToast("Maden kazılıyor... (" + (3 - node.hp) + "/3)");
+      return;
+    }
+  }
+}
+function cycleCamera() { state.camIdx = (state.camIdx + 1) % CAM_MODES.length; showToast("Kamera: " + CAM_MODES[state.camIdx]); }
+// === PARCA 2 SONU ===
+
+function openStartModal() {
+  const overlay = document.getElementById("modalOverlay"), content = document.getElementById("modalContent");
+  overlay.style.display = "flex";
+  content.innerHTML = `<h2>Prison: Break v3</h2><p>Yatay kaçış, raycasting görüş hattı, 3 dünya, maden kazma ve zırh tamiri.</p><div class="fieldRow"><label>Takma İsim</label><input type="text" id="inpName" maxlength="16" value="${profile.name}"></div><div class="fieldRow"><label>Prison ID</label><input type="text" id="inpId" value="${profile.id}" readonly></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><button class="btnSecondary" id="btnW0">1. Dünya (1-8)</button><button class="btnSecondary" id="btnW1">2. Dünya (8-13)</button><button class="btnSecondary" id="btnW2">3. Dünya Maden (13-20)</button></div><button class="btnPrimary" id="btnStartGame">Oyuna Başla</button>`;
+  let chosenWorld = state.worldIdx;
+  document.getElementById("btnW0").onclick = () => { chosenWorld = 0; showToast("1. Dünya seçildi"); };
+  document.getElementById("btnW1").onclick = () => { chosenWorld = 1; showToast("2. Dünya seçildi"); };
+  document.getElementById("btnW2").onclick = () => { chosenWorld = 2; showToast("3. Dünya Maden seçildi"); };
+  document.getElementById("btnStartGame").onclick = () => {
+    profile.name = document.getElementById("inpName").value.trim() || "Kaçak"; saveProfile(profile);
+    state.hp = state.maxHp; state.running = true; overlay.style.display = "none"; loadWorld(chosenWorld, true);
+  };
+}
+function openArmorModal() {
+  if (!state.running) return; state.running = false;
+  const overlay = document.getElementById("modalOverlay"), content = document.getElementById("modalContent");
+  overlay.style.display = "flex";
+  const cur = ARMOR_SETS[state.armorKey], repCost = Math.max(1, Math.ceil((cur.maxDur - state.armorDur) / 60));
+  let cardsHtml = "";
+  for (const key of ["bone", "guard", "mine", "shadow"]) {
+    const s = ARMOR_SETS[key];
+    cardsHtml += `<div class="craftItem"><div><strong>${s.name}</strong> (${Math.round(s.def * 100)}%)</div><div style="color:#8b949e;margin:4px 0;">Dayanıklılık: ${s.maxDur}</div><div style="color:#58a6ff;">${s.cost.iron} Demir, ${s.cost.coal} Kömür${s.cost.gem ? ", " + s.cost.gem + " Cevher" : ""}</div><button class="btnSecondary" style="margin-top:6px;width:100%;" data-craft="${key}">Üret / Kuşan</button></div>`;
+  }
+  content.innerHTML = `<h2>Zırh Üret & Tamir Et</h2><p>Mevcut: <strong>${cur.name}</strong> · <strong>${Math.round(state.armorDur)}/${cur.maxDur || 0}</strong></p><p>Maden: <strong>${state.ores.iron}</strong> Demir · <strong>${state.ores.coal}</strong> Kömür · <strong>${state.ores.gem}</strong> Cevher</p>${state.armorKey !== "none" ? `<button class="btnSecondary" id="btnRepairArmor" style="width:100%;margin-bottom:8px;">Tamir Et (${repCost} Demir)</button>` : ""}<div class="craftGrid">${cardsHtml}</div><button class="btnPrimary" id="btnCloseModal">Oyuna Dön</button>`;
+  content.querySelectorAll("[data-craft]").forEach(btn => {
+    btn.onclick = () => {
+      const s = ARMOR_SETS[btn.getAttribute("data-craft")];
+      if (state.ores.iron >= s.cost.iron && state.ores.coal >= s.cost.coal && state.ores.gem >= s.cost.gem) {
+        state.ores.iron -= s.cost.iron; state.ores.coal -= s.cost.coal; state.ores.gem -= s.cost.gem;
+        state.armorKey = s.key; state.armorDur = s.maxDur; showToast(s.name + " kuşanıldı!"); openArmorModal();
+      } else showToast("Yeterli maden yok!");
+    };
+  });
+  const repBtn = document.getElementById("btnRepairArmor");
+  if (repBtn) repBtn.onclick = () => {
+    if (state.armorDur >= cur.maxDur) return showToast("Zırh zaten tam!");
+    if (state.ores.iron >= repCost) { state.ores.iron -= repCost; state.armorDur = cur.maxDur; showToast("Zırh tamir edildi!"); openArmorModal(); }
+    else showToast("Yeterli Demir yok!");
+  };
+  document.getElementById("btnCloseModal").onclick = () => { overlay.style.display = "none"; state.running = true; };
+}
+function openEndModal(escaped) {
+  state.running = false;
+  const overlay = document.getElementById("modalOverlay"), content = document.getElementById("modalContent");
+  overlay.style.display = "flex";
+  content.innerHTML = `<h2>${escaped ? "Kaçış Başarılı!" : "Yakalandın!"}</h2><p><strong>${profile.name}</strong> (${profile.id}) · Lv.${state.level}</p><p>Maden: ${state.ores.iron} Demir, ${state.ores.coal} Kömür, ${state.ores.gem} Cevher</p>${escaped && state.worldIdx < WORLDS.length - 1 ? `<button class="btnPrimary" id="btnNextWorld">Sonraki Dünya</button>` : `<button class="btnPrimary" id="btnRestart">Yeniden Oyna</button>`}`;
+  const nextBtn = document.getElementById("btnNextWorld");
+  if (nextBtn) nextBtn.onclick = () => { state.hp = state.maxHp; state.running = true; overlay.style.display = "none"; loadWorld(state.worldIdx + 1, true); };
+  const resBtn = document.getElementById("btnRestart");
+  if (resBtn) resBtn.onclick = () => { state.hp = state.maxHp; state.combo = 1; state.running = true; overlay.style.display = "none"; loadWorld(state.worldIdx, true); };
+}
+const keys = {};
+window.addEventListener("keydown", e => { const k = e.key.toLowerCase(); keys[k] = true; if (k === "j" || k === " ") performAttack(); if (k === "e") performMine(); if (k === "c") cycleCamera(); if (k === "b") openArmorModal(); });
+window.addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+document.getElementById("btnAttack").onclick = performAttack; document.getElementById("btnMine").onclick = performMine;
+document.getElementById("btnCamera").onclick = cycleCamera; document.getElementById("btnArmor").onclick = openArmorModal;
+const stickZone = document.getElementById("stickZone"), stickKnob = document.getElementById("stickKnob");
+let stickVec = { x: 0, y: 0 }, activeTouchId = null;
+function updateStick(clientX, clientY) {
+  const rect = stickZone.getBoundingClientRect(), maxR = rect.width * 0.36;
+  let dx = clientX - (rect.left + rect.width / 2), dy = clientY - (rect.top + rect.height / 2);
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+  stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  stickVec.x = dx / maxR; stickVec.y = dy / maxR;
+}
+stickZone.addEventListener("touchstart", e => { const t = e.changedTouches[0]; activeTouchId = t.identifier; updateStick(t.clientX, t.clientY); }, { passive: true });
+stickZone.addEventListener("touchmove", e => { for (const t of e.changedTouches) if (t.identifier === activeTouchId) updateStick(t.clientX, t.clientY); }, { passive: true });
+function resetStick() { activeTouchId = null; stickVec.x = 0; stickVec.y = 0; stickKnob.style.transform = "translate(0px, 0px)"; }
+stickZone.addEventListener("touchend", resetStick, { passive: true }); stickZone.addEventListener("touchcancel", resetStick, { passive: true });
+function damagePlayer(rawDmg) {
+  let finalDmg = rawDmg;
+  if (state.armorKey !== "none" && state.armorDur > 0) {
+    const set = ARMOR_SETS[state.armorKey];
+    finalDmg = Math.max(2, Math.round(rawDmg * (1 - set.def)));
+    state.armorDur = Math.max(0, state.armorDur - Math.max(2, rawDmg * 0.4));
+    if (state.armorDur === 0) { showToast(set.name + " kırıldı!"); state.armorKey = "none"; }
+  }
+  state.hp = Math.max(0, state.hp - finalDmg); state.hitFlash = 0.2; state.combo = 1;
+  if (state.hp <= 0) openEndModal(false);
+}
+function update(dt) {
+  if (!state.running) return;
+  state.atkCooldown = Math.max(0, state.atkCooldown - dt); state.mineCooldown = Math.max(0, state.mineCooldown - dt);
+  state.hitFlash = Math.max(0, state.hitFlash - dt); state.attackSwing = Math.max(0, state.attackSwing - dt);
+  if (state.comboTimer > 0 && (state.comboTimer -= dt) <= 0) state.combo = 1;
+  let mx = stickVec.x, my = stickVec.y;
+  if (keys["w"] || keys["arrowup"]) my -= 1; if (keys["s"] || keys["arrowdown"]) my += 1;
+  if (keys["a"] || keys["arrowleft"]) mx -= 1; if (keys["d"] || keys["arrowright"]) mx += 1;
+  const mag = Math.hypot(mx, my);
+  if (mag > 0.08) {
+    const nx = mx / Math.max(1, mag), ny = my / Math.max(1, mag);
+    state.player.angle = Math.atan2(ny, nx);
+    const sx = nx * state.player.speed * dt, sy = ny * state.player.speed * dt;
+    if (!collidesCircleWall(state.player.x + sx, state.player.y, state.player.r)) state.player.x += sx;
+    if (!collidesCircleWall(state.player.x, state.player.y + sy, state.player.r)) state.player.y += sy;
+  }
+  for (const node of state.nodes) if (node.respawnTimer > 0 && (node.respawnTimer = Math.max(0, node.respawnTimer - dt)) === 0) node.hp = 3;
+  for (let i = state.drops.length - 1; i >= 0; i--) {
+    const d = state.drops[i];
+    if (Math.hypot(d.x - state.player.x, d.y - state.player.y) < d.r + state.player.r + 8) {
+      state.ores[d.type] += d.count; showToast("Ganimet: +" + d.count + " " + d.type); state.drops.splice(i, 1);
+    }
+  }
+  for (let i = 0; i < state.exits.length; i++) {
+    const ex = state.exits[i];
+    if (!state.activatedExits.has(i) && Math.hypot(ex.x - state.player.x, ex.y - state.player.y) < ex.r + state.player.r) {
+      state.activatedExits.add(i); gainXp(25);
+      showToast("Kaçış paneli (" + state.activatedExits.size + "/" + state.exits.length + ")");
+      if (state.activatedExits.size >= state.exits.length) { openEndModal(true); return; }
+    }
+  }
+  for (const g of state.guards) {
+    g.atkCd = Math.max(0, g.atkCd - dt);
+    const dx = state.player.x - g.x, dy = state.player.y - g.y, dist = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
+    let diff = Math.abs(ang - g.angle); if (diff > Math.PI) diff = Math.PI * 2 - diff;
+    if (dist < 210 && diff < 0.65 && hasLineOfSight(g.x, g.y, state.player.x, state.player.y)) { g.alertTimer = 3.2; g.angle = ang; }
+    else if (g.alertTimer > 0) g.alertTimer = Math.max(0, g.alertTimer - dt);
+    const spd = g.alertTimer > 0 ? 115 : 58;
+    const moveAng = g.alertTimer > 0 && dist > 26 ? ang : (g.alertTimer <= 0 ? (g.angle += g.patrolDir * 0.9 * dt) : g.angle);
+    const vx = Math.cos(moveAng) * spd * dt, vy = Math.sin(moveAng) * spd * dt;
+    if (!collidesCircleWall(g.x + vx, g.y, g.r)) g.x += vx; else { g.patrolDir *= -1; g.angle += Math.PI * 0.5; }
+    if (!collidesCircleWall(g.x, g.y + vy, g.r)) g.y += vy; else { g.patrolDir *= -1; g.angle += Math.PI * 0.5; }
+    if (dist < g.r + state.player.r + 14 && g.atkCd <= 0) { g.atkCd = 1.0; damagePlayer(8 + Math.floor(g.lv * 0.8)); }
+  }
+  syncHud();
+}
+function drawGuardVision(g, camX, camY) {
+  ctx.beginPath(); ctx.moveTo(g.x - camX, g.y - camY);
+  for (let i = 0; i <= 24; i++) { const pt = raycastEnd(g.x, g.y, g.angle - 0.575 + (i / 24) * 1.15, 205); ctx.lineTo(pt.x - camX, pt.y - camY); }
+  ctx.closePath(); ctx.fillStyle = g.alertTimer > 0 ? "rgba(248, 81, 73, 0.24)" : "rgba(210, 153, 34, 0.16)"; ctx.fill();
+}
+function render() {
+  const w = window.innerWidth, h = window.innerHeight, world = WORLDS[state.worldIdx];
+  ctx.fillStyle = "#0b0f14"; ctx.fillRect(0, 0, w, h);
+  let camX = state.player.x - w / 2, camY = state.player.y - h / 2;
+  if (state.camIdx === 1) { camX += Math.cos(state.player.angle) * 60; camY += Math.sin(state.player.angle) * 60; }
+  else if (state.camIdx === 2) { camX += Math.cos(state.player.angle) * 110; camY += Math.sin(state.player.angle) * 110; }
+  for (let r = 0; r < MAP_ROWS.length; r++) for (let c = 0; c < MAP_ROWS[r].length; c++) {
+    const sx = c * TILE - camX, sy = r * TILE - camY;
+    if (sx + TILE < 0 || sy + TILE < 0 || sx > w || sy > h) continue;
+    ctx.fillStyle = MAP_ROWS[r][c] === "#" ? world.wall : world.floor;
+    ctx.fillRect(sx, sy, TILE - 1, TILE - 1);
+  }
+  state.exits.forEach((ex, i) => {
+    const active = state.activatedExits.has(i);
+    ctx.beginPath(); ctx.arc(ex.x - camX, ex.y - camY, ex.r, 0, Math.PI * 2);
+    ctx.fillStyle = active ? "rgba(46, 160, 67, 0.45)" : "rgba(88, 166, 255, 0.35)"; ctx.fill();
+    ctx.strokeStyle = active ? "#3fb950" : "#58a6ff"; ctx.lineWidth = 2; ctx.stroke();
+  });
+  for (const node of state.nodes) {
+    if (node.respawnTimer > 0) continue;
+    ctx.beginPath(); ctx.arc(node.x - camX, node.y - camY, node.r, 0, Math.PI * 2);
+    ctx.fillStyle = node.type === "iron" ? "#8b949e" : node.type === "coal" ? "#30363d" : "#39d353"; ctx.fill();
+    ctx.strokeStyle = "#f0f6fc"; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  for (const d of state.drops) { ctx.beginPath(); ctx.arc(d.x - camX, d.y - camY, d.r, 0, Math.PI * 2); ctx.fillStyle = "#d29922"; ctx.fill(); }
+  for (const g of state.guards) {
+    drawGuardVision(g, camX, camY); const gx = g.x - camX, gy = g.y - camY;
+    ctx.beginPath(); ctx.arc(gx, gy, g.r, 0, Math.PI * 2); ctx.fillStyle = g.alertTimer > 0 ? "#f85149" : "#da3633"; ctx.fill();
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = "#f0f6fc"; ctx.font = "11px sans-serif"; ctx.textAlign = "center"; ctx.fillText("Lv." + g.lv, gx, gy - g.r - 5);
+  }
+  const px = state.player.x - camX, py = state.player.y - camY;
+  ctx.beginPath(); ctx.arc(px, py, state.player.r, 0, Math.PI * 2); ctx.fillStyle = state.hitFlash > 0 ? "#ff7b72" : "#58a6ff"; ctx.fill();
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(state.player.angle) * 24, py + Math.sin(state.player.angle) * 24);
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5; ctx.stroke();
+  if (state.attackSwing > 0) {
+    ctx.beginPath(); ctx.arc(px, py, 36, state.player.angle - 0.7, state.player.angle + 0.7);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.7)"; ctx.lineWidth = 4; ctx.stroke();
+  }
+}
+function syncHud() {
+  document.getElementById("hudName").textContent = profile.name;
+  document.getElementById("hudId").textContent = profile.id;
+  document.getElementById("hudWorld").textContent = WORLDS[state.worldIdx].name + " (" + WORLDS[state.worldIdx].range + ")";
+  document.getElementById("hpText").textContent = Math.ceil(state.hp) + "/" + state.maxHp;
+  document.getElementById("hpBar").style.width = Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100)) + "%";
+  document.getElementById("xpBar").style.width = Math.max(0, Math.min(100, (state.xp / state.xpToNext) * 100)) + "%";
+  document.getElementById("lvText").textContent = "Lv." + state.level + " · Kombo x" + state.combo;
+  const set = ARMOR_SETS[state.armorKey];
+  document.getElementById("armorName").textContent = set.name;
+  document.getElementById("armorDur").textContent = Math.round(state.armorDur);
+  document.getElementById("oreIron").textContent = state.ores.iron;
+  document.getElementById("oreCoal").textContent = state.ores.coal;
+  document.getElementById("oreGem").textContent = state.ores.gem;
+  document.getElementById("camModeLabel").textContent = CAM_MODES[state.camIdx];
+  document.getElementById("exitProgress").textContent = state.activatedExits.size + "/" + state.exits.length;
+}
+let lastTime = performance.now();
+function loop(now) { const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now; update(dt); render(); requestAnimationFrame(loop); }
+openStartModal(); syncHud(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
